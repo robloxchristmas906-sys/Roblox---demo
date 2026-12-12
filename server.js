@@ -1,36 +1,82 @@
 const express = require("express");
+const path = require("path");
+
 const app = express();
 
 app.use(express.json());
-app.use(express.static("."));
+app.use(express.static(__dirname));
 
-app.post("/api/username", async (req, res) => {
-  const username = String(req.body.username || "").slice(0, 40);
+app.get("/", (req, res) => {
+    res.sendFile(path.join(__dirname, "index.html"));
+});
 
-  if (!username) {
-    return res.status(400).json({ error: "Username required" });
-  }
+app.post("/submit", async (req, res) => {
+    const { username } = req.body || {};
 
-  try {
-    const response = await fetch(
-      `https://api.telegram.org/bot${process.env.BOT_TOKEN}/sendMessage`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: process.env.CHAT_ID,
-          text: `Новый никнейм: ${username}`
-        })
-      }
-    );
+    if (!username || !/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid username"
+        });
+    }
 
-    if (!response.ok) throw new Error("Telegram error");
+    const token = process.env.BOT_TOKEN;
+    const chatId = process.env.CHAT_ID;
 
-    res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: "Не удалось отправить никнейм" });
-  }
+    if (!token || !chatId) {
+        console.error("BOT_TOKEN или CHAT_ID не настроены");
+
+        return res.status(500).json({
+            success: false
+        });
+    }
+
+    try {
+        const response = await fetch(
+            `https://api.telegram.org/bot${token}/sendMessage`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    chat_id: chatId,
+                    text: "Новый Roblox никнейм: " + username
+                })
+            }
+        );
+
+        const details = await response.text();
+
+        if (!response.ok) {
+            console.error(
+                "Telegram API:",
+                response.status,
+                details
+            );
+
+            return res.status(502).json({
+                success: false
+            });
+        }
+
+        console.log("Сообщение успешно отправлено в Telegram");
+
+        return res.json({
+            success: true
+        });
+
+    } catch (error) {
+        console.error("Ошибка сервера:", error.message);
+
+        return res.status(500).json({
+            success: false
+        });
+    }
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT
+
+app.listen(PORT, () => {
+    console.log("Server started on port " + PORT);
+});
